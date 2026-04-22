@@ -1,0 +1,19 @@
+# ── Segurança — NUNCA commitar ───────────────────────────────
+.env
+config.php
+specialists.php
+
+# ── Banco de dados ───────────────────────────────────────────
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# ── Arquivos de sistema ──────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.log
+
+# ── Arquivos legados ─────────────────────────────────────────
+index.html
+research-agent.html

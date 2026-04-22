@@ -1,0 +1,72 @@
+# =============================================================
+#  Caddyfile — NexoraAI
+#  HTTPS na porta 7889 com Let's Encrypt automático (ACME)
+#  HTTP na porta 7880 redireciona para HTTPS
+# =============================================================
+
+# ── HTTP → HTTPS redirect (porta 7880) ───────────────────────
+:{env.APP_DOMAIN}:7880 {
+    redir https://{env.APP_DOMAIN}:7889{uri} permanent
+}
+
+# ── HTTPS principal (porta 7889) ─────────────────────────────
+{env.APP_DOMAIN}:7889 {
+
+    # Let's Encrypt automático via ACME
+    tls {env.ACME_EMAIL} {
+        protocols tls1.2 tls1.3
+    }
+
+    # Compressão
+    encode gzip zstd
+
+    # Logs de acesso
+    log {
+        output file /var/log/caddy/access.log {
+            roll_size 10mb
+            roll_keep 5
+        }
+        format json
+    }
+
+    # Headers de segurança
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options    "nosniff"
+        X-Frame-Options           "SAMEORIGIN"
+        X-XSS-Protection          "1; mode=block"
+        Referrer-Policy           "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Health check (sem autenticação)
+    handle /health.php {
+        php_fastcgi localhost:9000
+    }
+
+    # Bloqueia acesso direto a arquivos sensíveis
+    @sensitive {
+        path /specialists.php
+        path /config.php
+        path /db.php
+        path /setup.php
+        path *.env
+        path /data/*
+    }
+    respond @sensitive 403
+
+    # Bloqueia arquivos ocultos
+    @hidden {
+        path /.*
+    }
+    respond @hidden 404
+
+    # PHP via FastCGI
+    root * /var/www/html
+    php_fastcgi localhost:9000
+
+    # Arquivos estáticos direto
+    file_server {
+        hide .git .env *.php
+    }
+}

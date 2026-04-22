@@ -1,0 +1,124 @@
+# =============================================================
+#  NexoraAI — Docker Compose
+#  Container 1: PHP 8.2 + Caddy (web server + Let's Encrypt)
+#  Container 2: MariaDB 11 (banco de dados)
+#
+#  Porta pública: 7889 (HTTPS) · 7880 (HTTP → redireciona)
+#
+#  OpenClaw: framework de agentes integrado ao container web.
+#  Referência: https://github.com/OpenAgentClaw/openclaw
+#
+#  Uso:
+#    1. Copie .env.example para .env e preencha as variáveis
+#    2. docker compose up -d
+#    3. Acesse https://seudominio.com:7889
+# =============================================================
+
+services:
+
+  # ─────────────────────────────────────────────────────────
+  #  WEB — PHP 8.2 + Caddy + Let's Encrypt (porta 7889)
+  # ─────────────────────────────────────────────────────────
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: nexoraai_web
+    restart: unless-stopped
+    ports:
+      - "7889:7889"   # HTTPS público
+      - "7880:7880"   # HTTP (redireciona para 7889)
+    environment:
+      # ── Domínio para o Let's Encrypt (ACME) ──────────────
+      APP_DOMAIN:         ${APP_DOMAIN}
+      APP_URL:            https://${APP_DOMAIN}:7889
+
+      # ── Chaves de API dos provedores ─────────────────────
+      ANTHROPIC_API_KEY:   ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY:      ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY:  ${OPENROUTER_API_KEY:-}
+
+      # ── Banco de dados ────────────────────────────────────
+      DB_HOST:            db
+      DB_PORT:            3306
+      DB_NAME:            ${DB_NAME:-nexoraai}
+      DB_USER:            ${DB_USER:-nexora}
+      DB_PASS:            ${DB_PASS}
+
+      # ── OpenClaw agent runtime ────────────────────────────
+      OPENCLAW_ENABLED:   ${OPENCLAW_ENABLED:-true}
+      OPENCLAW_LOG_LEVEL: ${OPENCLAW_LOG_LEVEL:-info}
+
+      # ── Sessão PHP ────────────────────────────────────────
+      PHP_SESSION_LIFETIME: 86400
+
+    volumes:
+      - ./app:/var/www/html               # código-fonte da aplicação
+      - ./data:/var/www/data              # banco SQLite (fallback)
+      - caddy_data:/data                  # certificados Let's Encrypt
+      - caddy_config:/config              # config Caddy
+      - openclaw_logs:/var/log/openclaw   # logs do agente
+
+    networks:
+      - nexoraai_net
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "https://localhost:7889/health.php"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ─────────────────────────────────────────────────────────
+  #  DB — MariaDB 11
+  # ─────────────────────────────────────────────────────────
+  db:
+    image: mariadb:11
+    container_name: nexoraai_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS}
+      MYSQL_DATABASE:      ${DB_NAME:-nexoraai}
+      MYSQL_USER:          ${DB_USER:-nexora}
+      MYSQL_PASSWORD:      ${DB_PASS}
+
+    volumes:
+      - db_data:/var/lib/mysql             # dados persistentes
+      - ./docker/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    networks:
+      - nexoraai_net
+
+    expose:
+      - "3306"           # visível apenas na rede interna, não para o host
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# ─────────────────────────────────────────────────────────
+#  Volumes
+# ─────────────────────────────────────────────────────────
+volumes:
+  db_data:
+    driver: local
+  caddy_data:
+    driver: local
+  caddy_config:
+    driver: local
+  openclaw_logs:
+    driver: local
+
+# ─────────────────────────────────────────────────────────
+#  Rede interna isolada
+# ─────────────────────────────────────────────────────────
+networks:
+  nexoraai_net:
+    driver: bridge
