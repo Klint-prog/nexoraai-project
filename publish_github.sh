@@ -5,6 +5,10 @@
 #  Uso:
 #    chmod +x publish_github.sh
 #    ./publish_github.sh SEU_USUARIO_GITHUB [nome-do-repo]
+#    ./publish_github.sh SEU_USUARIO_GITHUB nome-do-repo --force-with-lease
+#
+#  O push é normal (fast-forward). --force foi removido.
+#  --force-with-lease só entra com esse flag, ou com FORCE_WITH_LEASE=1.
 #
 #  Pré-requisitos:
 #    - git instalado
@@ -14,8 +18,28 @@
 
 set -e
 
-GITHUB_USER="${1:-nexoraai}"
-REPO_NAME="${2:-multi-agent-workspace}"
+# Push comum por padrão. Só "1" liga --force-with-lease; qualquer
+# outro valor (incluindo vazio) permanece no push normal.
+if [ "${FORCE_WITH_LEASE:-}" = "1" ]; then
+    FORCE_WITH_LEASE=1
+else
+    FORCE_WITH_LEASE=0
+fi
+
+ARGS=()
+for arg in "$@"; do
+    if [ "$arg" = "--force-with-lease" ]; then
+        FORCE_WITH_LEASE=1
+    elif [ "$arg" = "--force" ]; then
+        echo "git push --force foi removido. Use --force-with-lease só se precisar sobrescrever o remoto." >&2
+        exit 1
+    else
+        ARGS+=("$arg")
+    fi
+done
+
+GITHUB_USER="${ARGS[0]:-nexoraai}"
+REPO_NAME="${ARGS[1]:-multi-agent-workspace}"
 REPO_DESC="NexoraAI — Multi-Agent AI Workspace: 5 specialists, Anthropic + Gemini + OpenRouter, PHP + SQLite"
 
 # Cores
@@ -79,7 +103,22 @@ if gh repo view "$GITHUB_USER/$REPO_NAME" &>/dev/null; then
     git remote set-url origin "https://github.com/$GITHUB_USER/$REPO_NAME.git" 2>/dev/null \
         || git remote add origin "https://github.com/$GITHUB_USER/$REPO_NAME.git"
     git branch -M main
-    git push -u origin main --force
+    # Push normal, sem --force.
+    # --force reescreve a branch remota e apaga commits que só existem
+    # no GitHub (outro clone, outro autor, um push anterior). Se o remoto
+    # avançou, o push abaixo é recusado — atualize com git pull e tente
+    # de novo, em vez de sobrescrever.
+    # --force-with-lease só com o flag explícito --force-with-lease
+    # (ou FORCE_WITH_LEASE=1). Ele ainda aborta se o remoto tiver commits
+    # que este clone não baixou, então não é um --force cego. Mesmo assim
+    # pode descartar histórico remoto que você já tenha fetched: use só
+    # quando tiver certeza de que quer sobrescrever.
+    if [ "$FORCE_WITH_LEASE" = "1" ]; then
+        warn "Push com --force-with-lease (opt-in). Pode reescrever a branch remota."
+        git push -u origin main --force-with-lease
+    else
+        git push -u origin main
+    fi
 else
     gh repo create "$GITHUB_USER/$REPO_NAME" \
         --description "$REPO_DESC" \

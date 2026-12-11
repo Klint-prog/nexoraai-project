@@ -5,6 +5,8 @@ specialists.php
 
 # ── Banco de dados ───────────────────────────────────────────
 data/
+# Trava gravada pelo setup.php depois da instalação (também cai em data/)
+data/.setup_lock
 *.db
 *.db-wal
 *.db-shm
