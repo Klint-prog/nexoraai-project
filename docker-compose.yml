@@ -52,6 +52,16 @@ services:
       # ── Sessão PHP ────────────────────────────────────────
       PHP_SESSION_LIFETIME: 86400
 
+      # ── Setup inicial (setup.php, uma vez) ───────────────
+      # SETUP_TOKEN vazio: a primeira visita instala direto.
+      # ADMIN_PASSWORD vazio: senha aleatória, mostrada uma vez.
+      # Depois apague setup.php no servidor. data/.setup_lock
+      # recusa uma segunda execução.
+      SETUP_TOKEN:        ${SETUP_TOKEN:-}
+      ADMIN_USER:         ${ADMIN_USER:-admin}
+      ADMIN_NAME:         ${ADMIN_NAME:-Administrador}
+      ADMIN_PASSWORD:     ${ADMIN_PASSWORD:-}
+
     volumes:
       - ./app:/var/www/html               # código-fonte da aplicação
       - ./data:/var/www/data              # banco SQLite (fallback)

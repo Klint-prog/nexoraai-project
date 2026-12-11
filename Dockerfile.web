@@ -25,6 +25,8 @@ RUN apk add --no-cache \
 
 # ── PHP config ────────────────────────────────────────────────
 COPY docker/web/php.ini /usr/local/etc/php/conf.d/nexoraai.ini
+# clear_env=no: ADMIN_PASSWORD e SETUP_TOKEN chegam no setup.php
+COPY docker/web/zz-env.conf /usr/local/etc/php-fpm.d/zz-env.conf
 
 # ── Caddy config ──────────────────────────────────────────────
 # Escuta na porta 7889 (HTTPS) e 7880 (HTTP → redirect)

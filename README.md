@@ -63,10 +63,11 @@ Built for teams that want **institutional-grade AI analysis** without the comple
 ├── config.php         # 🔑 API keys & settings (edit this)
 ├── db.php             # SQLite helpers
 ├── specialists.php    # 🔒 System prompts (server-only)
-├── setup.php          # First-run initialization
+├── setup.php          # First-run only; self-locks; delete after install
 └── data/
-    ├── .htaccess      # Blocks direct browser access
-    └── drys.db        # SQLite database (auto-created)
+    ├── .htaccess      # Blocks direct browser access (created by setup)
+    ├── .setup_lock    # Install lock (no secrets); refuses another setup
+    └── nexoraai.db    # SQLite database (auto-created)
 ```
 
 ---
@@ -98,17 +99,36 @@ Upload all files to `public_html/` via FTP or cPanel File Manager.
 
 ### 4. Initialize the database
 
-Visit `https://yourdomain.com/setup.php` once. It creates the database and default admin user.
+`setup.php` runs **once**. It creates the SQLite database and the first admin user, then locks itself (`data/.setup_lock`, and also if any user already exists). Later visits are refused.
 
-> ⚠️ **Delete `setup.php` immediately after running it.**
+**Delete `setup.php` from the server immediately after a successful run.** The lock stops a second execution; removing the file is what closes the URL. Do this before pointing a public domain at the app.
+
+There is no default password.
+
+| Variable | Required | What it does |
+|---|---|---|
+| `SETUP_TOKEN` | No | If set, the first run shows a form and installs only when the token matches. Leave it empty for a normal first visit. |
+| `ADMIN_USER` | No | Initial username. Defaults to `admin`. |
+| `ADMIN_NAME` | No | Display name. Defaults to `Administrador`. |
+| `ADMIN_PASSWORD` | No | Initial password. If empty, `setup.php` generates a random password and **shows it once**. It is not stored in plaintext and is not shown again. |
+
+Docker reads these from `.env` (see `.env.example`) and passes them into the web container. PHP-FPM keeps the container environment (`clear_env = no` in `docker/web/zz-env.conf`); rebuild the web image after pulling that change. On Apache, `SetEnv ADMIN_PASSWORD "..."` / `SetEnv SETUP_TOKEN "..."` in `.htaccess` or the vhost works the same way.
+
+Then open `https://yourdomain.com/setup.php` and press **Instalar**. A plain visit does not create the database, so a prefetch or an uptime check cannot burn the one-time password. From a shell in the project directory, `php setup.php` installs in that one command.
+
+- No `SETUP_TOKEN`: the button (or `php setup.php`) installs.
+- With `SETUP_TOKEN`: the page asks for the token. A wrong or missing token creates nothing. The shell command already sees the variable and does not prompt again.
+- With `ADMIN_PASSWORD`: log in with that value. The page does not print it.
+- Without `ADMIN_PASSWORD`: copy the one-time password from the success page before you refresh. A later visit is refused and will not reveal it again.
 
 ### 5. Log in
 
 Go to `https://yourdomain.com/login.php`
 
-Default credentials (change after first login):
-- **User:** `admin`
-- **Password:** `NexoraAI@2025!`
+- **User:** `ADMIN_USER`, or `admin` if you did not set it
+- **Password:** `ADMIN_PASSWORD`, or the one-time password `setup.php` displayed
+
+Change it after the first login in the admin panel. New users are created in `admin.php`. If you lose the only admin password, reset the hash in `users.password`; do not run `setup.php` again.
 
 ---
 
